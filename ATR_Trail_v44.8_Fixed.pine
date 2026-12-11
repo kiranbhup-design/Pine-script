@@ -1,10 +1,11 @@
 //@version=6
 // v44.8 PATCH (Signal-Speed + Bug-Fix Edition) — sabhi markets / sabhi TFs:
-//   - NEW INPUT "Signal Speed: Trail multiplier" (default 0.85) — trail tighter, crosses pehle confirm
-//   - Early Entry ab Close-Cross ON par bhi kaam karta hai: touch-and-reclaim trigger add
+//   - NEW INPUT "Signal Speed: Trail multiplier" (default 1.0 = EXACT original v44.7 signal timing; kam karne par jaldi)
+//   - Early Entry touch-and-reclaim trigger ab OPTIONAL input hai (default OFF = original v44.7 behaviour)
 //   - FIX: MTF row (signal_5/15/60/240) overwrite ab sirf confirmed bar par (live-bar flip band)
 //   - FIX: Flip-clear loss ab honest (close vs entry check — profit wale flip loss nahi gine jayenge)
 //   - FIX: VIX ab US equity/index rules me nahi aata (galat OR/round-number filters hata)
+//   NOTE: Default inputs = 100% original v44.7 signal behaviour + bug fixes
 // v44.7 × v8.7.2 HYBRID PRO (NIFTY / BANKNIFTY / SENSEX 5m/15m CALIBRATED EDITION)
 // 100% v44.7 Clean Signal Engine + Full v8.7.2 Strict S/R Pro Logic + Complete Big-3 5m/15m Fixes
 // • SIGNAL ENGINE (v44.7 Clean — Tightened All-Market Calibration):
@@ -349,7 +350,7 @@ chopFilterOn = input.bool(true, "Chop Guard (low ADX me trail wide rakhta hai)",
 chopAdxThresh = input.float(20.0, "Chop ADX threshold", minval=5.0, maxval=40.0, step=1.0, group="Adaptive ATR Trail")
 chopTrailMin = input.float(1.0, "Chop trail multiplier floor (x ATR)", minval=0.3, maxval=3.0, step=0.1, group="Adaptive ATR Trail")
 chopBlockSigs = input.bool(false, "Chop me signals block karo", group="Adaptive ATR Trail")
-trailSpeedMult = input.float(0.85, "Signal Speed: Trail multiplier (1.0 = original/purana, kam = jaldi signal)", minval=0.5, maxval=1.0, step=0.05, group="Adaptive ATR Trail")
+trailSpeedMult = input.float(1.0, "Signal Speed: Trail multiplier (1.0 = original v44.7 timing, kam = jaldi signal)", minval=0.5, maxval=1.0, step=0.05, group="Adaptive ATR Trail")
 
 // IND Big-3 (Nifty / BankNifty / Sensex) + ICT Liquidity Sweep & Order Block Rules
 niftyRulesOn = input.bool(true, "Enable IND Big-3 Rules (Auto on NIFTY / BNF / SENSEX)", group="IND Big-3 & ICT Rules")
@@ -391,6 +392,7 @@ earlyMinBodyATR = input.float(0.35, "Early: Min Body Size (x ATR)", minval=0.05,
 recheckOn = input.bool(true, "Cross Re-check (agle bars me dobara chance)", group="Early Signal / Fake Filter")
 recheckBars = input.int(3, "Re-check window (bars)", minval=1, maxval=6, group="Early Signal / Fake Filter")
 recheckBypassCross = input.bool(true, "Re-check: fresh close-cross ki shart hatao", group="Early Signal / Fake Filter")
+earlyTouchReclaim = input.bool(false, "Early: Touch-and-Reclaim trigger (Close-Cross ON par bhi) — OFF = original v44.7", group="Early Signal / Fake Filter")
 cqOn = input.bool(true, "Candle Quality Filter (BUY: upar half, SELL: neeche half)", group="Early Signal / Fake Filter")
 cqMinLoc = input.float(0.58, "Candle Quality: min close location (0.5-0.9)", minval=0.4, maxval=0.9, step=0.05, group="Early Signal / Fake Filter")
 volFilterOn = input.bool(true, "Volume Filter (sirf real-volume wale symbol par)", group="Early Signal / Fake Filter")
@@ -2401,8 +2403,8 @@ f_v447_signal_engine() =>
     bool _early_res_ok = not srFilterEnabled or (earlyReqStrongSR ? (live_res_mem >= math.round(min_weight_sell * 1.5)) : (res_weight_ok or res_memory_ok or (not na(lastPH) and high >= lastPH - g_atr * 0.75)))
     bool _early_vol_ok = not earlyReqVol or not _is_real_vol or _snx_thin_vol or nft_stub_bar or vol_avg <= 0 or vol_eff > vol_avg
     bool _early_body_ok = body_size >= (g_atr * earlyMinBodyATR)
-    bool _early_buy_trig = reqCloseCross ? (trail_bull_cross or (close > Trail1 and low <= Trail1 + g_atr * 0.15)) : (close < Trail1 and nz(close[1], close) < nz(Trail1[1], Trail1) and (Trail1 - close) <= earlyNearATR * g_atr)
-    bool _early_sell_trig = reqCloseCross ? (trail_bear_cross or (close < Trail1 and high >= Trail1 - g_atr * 0.15)) : (close > Trail1 and nz(close[1], close) > nz(Trail1[1], Trail1) and (close - Trail1) <= earlyNearATR * g_atr)
+    bool _early_buy_trig = reqCloseCross ? (trail_bull_cross or (earlyTouchReclaim and close > Trail1 and low <= Trail1 + g_atr * 0.15)) : (close < Trail1 and nz(close[1], close) < nz(Trail1[1], Trail1) and (Trail1 - close) <= earlyNearATR * g_atr)
+    bool _early_sell_trig = reqCloseCross ? (trail_bear_cross or (earlyTouchReclaim and close < Trail1 and high >= Trail1 - g_atr * 0.15)) : (close > Trail1 and nz(close[1], close) > nz(Trail1[1], Trail1) and (close - Trail1) <= earlyNearATR * g_atr)
     bool early_buy = earlyOn and not na(Trail1) and _early_buy_trig and close > open and close > nz(high[1], high) and cq_loc >= earlyMinLoc and close > early_ema and _early_sup_ok and _early_vol_ok and _early_body_ok
     bool early_sell = earlyOn and not na(Trail1) and _early_sell_trig and close < open and close < nz(low[1], low) and cq_loc <= (1.0 - earlyMinLoc) and close < early_ema and _early_res_ok and _early_vol_ok and _early_body_ok
 
